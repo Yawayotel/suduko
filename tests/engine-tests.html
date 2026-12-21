@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sudoku engine tests</title>
+<style>body{font:14px/1.5 Consolas,monospace;margin:20px}.fail{color:#b00020}.pass{color:#1b6e3a}</style>
+</head>
+<body>
+<h1>Sudoku engine tests</h1>
+<pre id="out">Running...</pre>
+<script src="../sudoku-engine.js"></script>
+<script>
+(function () {
+  'use strict';
+  const S = window.Sudoku;
+  const lines = [];
+  let failed = 0, passed = 0;
+  function check(name, ok, detail) {
+    if (ok) passed++; else failed++;
+    lines.push((ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  [' + detail + ']' : ''));
+  }
+  const parse = s => s.replace(/[^0-9.]/g, '').split('').map(ch => ch === '.' ? 0 : +ch);
+  function validSolution(g) {
+    return g.length === 81 && S.UNITS.every(u => new Set(u.map(i => g[i])).size === 9 && u.every(i => g[i] >= 1 && g[i] <= 9));
+  }
+  function techniqueOnly(name, grid) {
+    const st = S.createState(grid);
+    return S.techniques[name](st);
+  }
+
+  // 1. Board structure
+  check('27 units of 9 cells', S.UNITS.length === 27 && S.UNITS.every(u => u.length === 9));
+  check('every cell has 20 peers', S.PEERS.every(p => p.length === 20));
+
+  // 2. Brute-force solver on a known puzzle
+  const known = parse('53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79');
+  const knownSol = parse('534678912672195348198342567859761423426853791713924856961537284287419635345286179');
+  const res = S.solveCount(known, 2);
+  check('known puzzle has exactly one solution', res.count === 1);
+  check('known puzzle solved correctly', res.solution.join('') === knownSol.join(''));
+  check('empty grid has many solutions', S.solveCount(new Array(81).fill(0), 2).count === 2);
+  const clash = known.slice(); clash[2] = 5;
+  check('duplicate digit is rejected', S.solveCount(clash, 2).count === 0);
+  const r0 = S.rate(known, knownSol);
+  check('known easy puzzle solves with singles only', r0.solved && r0.maxTier === 1 && r0.valid, 'tier ' + r0.maxTier);
+
+  // 3. Each technique on a hand-built position
+  // Naked pair: row 1 has 1-5 placed; R1C8 and R1C9 are limited to {6,7} because
+  // columns 8 and 9 already hold 8 and 9 further down.
+  const np = new Array(81).fill(0);
+  [1, 2, 3, 4, 5].forEach((d, k) => { np[k] = d; });
+  np[34] = 8; np[43] = 9; np[62] = 8; np[71] = 9;
+  const npStep = techniqueOnly('nakedPair', np);
+  check('naked pair found in R1C8 and R1C9', !!npStep && npStep.cells.join() === '7,8', npStep && npStep.text);
+  check('naked pair removes 6 and 7 from R1C6 and R1C7',
+    !!npStep && npStep.elims.length === 4 && npStep.elims.every(e => (e[0] === 5 || e[0] === 6) && (e[1] === 6 || e[1] === 7)));
+
+  // X-Wing: digit 1 confined to columns 1 and 9 in rows 1 and 9; removes 1 elsewhere in those columns.
+  const xw = new Array(81).fill(0);
+  [2, 3, 4, 5, 6, 7, 8].forEach((d, k) => { xw[1 + k] = d; xw[72 + 1 + k] = [3, 4, 5, 6, 7, 8, 2][k]; });
+  const xwStep = techniqueOnly('xWing', xw);
+  check('X-Wing found', !!xwStep && xwStep.name === 'X-Wing', xwStep && xwStep.text);
+  check('X-Wing removes 1 from column 1 between the wing rows', !!xwStep && xwStep.elims.every(e => e[1] === 1 && (S.COLI[e[0]] === 0 || S.COLI[e[0]] === 8) && S.ROWI[e[0]] > 0 && S.ROWI[e[0]] < 8) && xwStep.elims.length > 0);
+
+  // 4. Generated puzzles for each level
+  const rng = S.mulberry32(20261221);
+  const stats = {};
+  for (const level of ['beginner', 'intermediate', 'expert']) {
+    const n = level === 'expert' ? 6 : 8;
+    let exact = 0, clueMin = 99, clueMax = 0, ms = 0, tech = {};
+    for (let k = 0; k < n; k++) {
+      const t0 = Date.now();
+      const g = S.generate(level, { rng });
+      ms += Date.now() - t0;
+      if (g.exact) exact++;
+      clueMin = Math.min(clueMin, g.clues); clueMax = Math.max(clueMax, g.clues);
+      const label = level + ' #' + (k + 1);
+      check(label + ': valid solution', validSolution(g.solution));
+      check(label + ': clues match solution', g.puzzle.every((v, i) => !v || v === g.solution[i]));
+      check(label + ': unique solution', S.solveCount(g.puzzle, 2).count === 1);
+      const rr = S.rate(g.puzzle, g.solution);
+      check(label + ': solvable by logic, every step correct', rr.solved && rr.valid, 'tier ' + rr.maxTier + ', ' + g.clues + ' clues');
+      if (level === 'beginner') check(label + ': singles only', rr.maxTier === 1);
+      if (level === 'intermediate') check(label + ': no expert technique needed', rr.maxTier <= 2);
+      if (level === 'expert') check(label + ': needs advanced technique', rr.maxTier >= 2);
+      if (level === 'expert') check(label + ': 26 clues or fewer when exact', !g.exact || g.clues <= 26, g.clues + ' clues');
+      for (const [name, c] of Object.entries(rr.counts)) tech[name] = (tech[name] || 0) + c;
+
+      // Play the whole game with hints only.
+      const values = g.puzzle.slice();
+      let guard = 0, hintOk = true;
+      for (let h = S.getHint(values, g.solution); h && guard < 81; h = S.getHint(values, g.solution), guard++) {
+        if (h.d !== g.solution[h.i] || values[h.i]) { hintOk = false; break; }
+        values[h.i] = h.d;
+      }
+      check(label + ': hints alone finish the puzzle', hintOk && values.join('') === g.solution.join(''));
+    }
+    stats[level] = { exact: exact + '/' + n, clues: clueMin + '-' + clueMax, avgMs: Math.round(ms / n), tech };
+  }
+
+  // 5. Hint spots a wrong entry
+  const g2 = S.generate('beginner', { rng });
+  const wrong = g2.puzzle.slice();
+  const e = wrong.findIndex(v => !v);
+  wrong[e] = g2.solution[e] % 9 + 1;
+  const h2 = S.getHint(wrong, g2.solution);
+  check('hint points out a wrong entry', h2 && h2.type === 'mistake' && h2.i === e);
+  check('no hint when solved', S.getHint(g2.solution, g2.solution) === null);
+
+  lines.push('', 'Level stats: ' + JSON.stringify(stats, null, 1));
+  lines.unshift((failed ? 'FAILED' : 'ALL PASSED') + ': ' + passed + ' passed, ' + failed + ' failed', '');
+  const out = document.getElementById('out');
+  out.textContent = lines.join('\n');
+  out.className = failed ? 'fail' : 'pass';
+  document.title = failed ? 'FAIL' : 'PASS';
+})();
+</script>
+</body>
+</html>

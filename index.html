@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudoku</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Sudoku</h1>
+  <p>Fill every row, column and 3×3 box with the numbers 1 to 9.</p>
+</header>
+
+<main class="layout">
+  <section class="play" aria-label="Game">
+    <div class="levels" role="group" aria-label="Level">
+      <button type="button" class="level" data-level="beginner" aria-pressed="true">Beginner</button>
+      <button type="button" class="level" data-level="intermediate" aria-pressed="false">Intermediate</button>
+      <button type="button" class="level" data-level="expert" aria-pressed="false">Expert</button>
+      <button type="button" id="newGame" class="primary">New game</button>
+    </div>
+    <div class="status" aria-live="polite">
+      <span id="levelLabel">Beginner</span>
+      <span>Time <strong id="timer">0:00</strong></span>
+      <span>Mistakes <strong id="mistakes">0</strong></span>
+      <span>Hints <strong id="hints">0</strong></span>
+    </div>
+    <div class="board-wrap">
+      <div id="board" class="board" role="grid" aria-label="Sudoku board"></div>
+      <div id="busy" class="busy" hidden><span>Creating puzzle…</span></div>
+    </div>
+  </section>
+
+  <aside class="controls" aria-label="Controls">
+    <div id="numpad" class="numpad"></div>
+    <div class="tools">
+      <button type="button" id="undo">Undo</button>
+      <button type="button" id="erase">Erase</button>
+      <button type="button" id="notes" aria-pressed="false">Notes: off</button>
+      <button type="button" id="autoNotes">Fill notes</button>
+      <button type="button" id="hint" class="accent">Hint</button>
+    </div>
+    <label class="toggle"><input type="checkbox" id="showMistakes" checked> Show mistakes as I play</label>
+
+    <div id="hintPanel" class="hint" hidden>
+      <h2 id="hintTitle">Hint</h2>
+      <p id="hintText"></p>
+      <ol id="hintChain"></ol>
+      <div class="hint-actions">
+        <button type="button" id="hintFill" class="primary">Fill it in</button>
+        <button type="button" id="hintClose">Close</button>
+      </div>
+    </div>
+    <p class="keys">Keys: arrows move, 1–9 enter, Backspace erases, N notes, H hint, Ctrl+Z undo.</p>
+  </aside>
+</main>
+
+<section class="guide" aria-labelledby="guideTitle">
+  <h2 id="guideTitle">How to solve</h2>
+
+  <div class="card">
+    <h3>The three levels</h3>
+    <ul>
+      <li><strong>Beginner:</strong> 36 clues. You only need singles (step 2 below).</li>
+      <li><strong>Intermediate:</strong> about 28–30 clues. You will also need locked candidates or pairs (steps 3–4).</li>
+      <li><strong>Expert:</strong> about 25–26 clues. You will need at least one expert technique (steps 5–7).</li>
+    </ul>
+    <p>Every puzzle has exactly one solution and can be solved by logic alone, with no guessing.</p>
+  </div>
+
+  <div class="card">
+    <h3>Guideline for expert puzzles</h3>
+    <p>Work through these steps in order. Whenever you place a number, go back to step 2.</p>
+    <ol class="steps">
+      <li><strong>Write all the notes.</strong> Press <em>Fill notes</em>, or pencil in every number each empty cell could still be.</li>
+      <li><strong>Singles.</strong> <em>Hidden single:</em> a number fits in only one cell of a row, column or box. <em>Naked single:</em> a cell has only one note left.</li>
+      <li><strong>Locked candidates.</strong> If a number in a box can only go in one row (or column), remove it from the rest of that row outside the box. It also works the other way: if a number in a row can only go inside one box, remove it from the rest of that box.</li>
+      <li><strong>Pairs.</strong> <em>Naked pair:</em> two cells in a unit share the same two notes, so remove those notes from the rest of the unit. <em>Hidden pair:</em> two numbers fit only in the same two cells, so clear the other notes from those cells.</li>
+      <li><strong>Naked triple.</strong> Three cells in a unit only contain three numbers between them. Remove those numbers from the rest of the unit.</li>
+      <li><strong>X-Wing.</strong> In two rows, a number can only go in the same two columns, forming a rectangle. Remove that number from the rest of both columns. It also works with columns and rows swapped.</li>
+      <li><strong>XY-Wing.</strong> A cell with notes AB sees one cell with AC and another with BC. Whatever the first cell is, one of the other two must be C, so remove C from any cell that sees both of them.</li>
+      <li><strong>Still stuck?</strong> Press <em>Hint</em>. It names the technique, highlights the cells and explains the reasoning.</li>
+    </ol>
+    <p class="note">Cell names: R3C5 means row 3, column 5. Rows count from the top, columns from the left, and boxes 1–9 go left to right, top to bottom.</p>
+  </div>
+</section>
+
+<dialog id="winDialog" aria-labelledby="winTitle">
+  <h2 id="winTitle">Solved!</h2>
+  <p id="winText"></p>
+  <div class="dialog-actions">
+    <button type="button" id="winNew" class="primary">New game</button>
+    <button type="button" id="winClose">Close</button>
+  </div>
+</dialog>
+
+<dialog id="confirmDialog" aria-labelledby="confirmTitle">
+  <h2 id="confirmTitle">Start a new game?</h2>
+  <p>Your progress on this puzzle will be lost.</p>
+  <div class="dialog-actions">
+    <button type="button" id="confirmYes" class="primary">Start new game</button>
+    <button type="button" id="confirmNo">Keep playing</button>
+  </div>
+</dialog>
+
+<script src="sudoku-engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
